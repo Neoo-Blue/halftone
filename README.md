@@ -1,6 +1,6 @@
 # Halftone
 
-A private morning newspaper you run yourself. It opens with real news from nearly 60 outlets, live scores and a live globe of the world's conflicts, with no keys and no accounts. Give it a town for the weather, connect your mail, money, media and servers, and they join the same page.
+A private morning newspaper you run yourself. It opens with real news from more than 150 outlets in English and, if you ask, nearly 200 more in 30 other languages, live scores and a live globe of the world's conflicts, with no keys and no accounts. Give it a town for the weather, connect your mail, money, media and servers, and they join the same page.
 
 ![The front page, in the Morning theme](docs/img/front-morning.png)
 
@@ -137,7 +137,7 @@ Leave anything blank and it stays off the page.
 
 | Desk | Connect | What you get |
 |---|---|---|
-| News | Nothing | Nearly 60 outlets, grouped by story and ranked by how many carry it, with search and what's trending today, and 24 more that count toward who is covering a story. Add your own feeds |
+| News | Nothing | More than 150 outlets, grouped by story and ranked by how many carry it, with search and what's trending today, and 24 more that count toward who is covering a story. Nearly 200 outlets in 30 other languages join when Settings names a language, translated into English if you turn that on. Add your own feeds |
 | Tech | Nothing | Its own lead, and a wire you can filter by AI, Tech, Security and Science |
 | Sports | Nothing | Live scores and results for any of twelve leagues, and the sports wire |
 | Weather | A place name | Now, the next 48 hours and the week ahead, with feels-like, wind, sunrise, and when rain is likely |

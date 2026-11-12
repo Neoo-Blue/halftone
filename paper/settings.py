@@ -14,6 +14,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import abroad
+
 DESKS = ("world", "us", "business", "tech", "ai", "security", "science", "sports")
 CHARTS = (("dots", "Halftone dots"), ("line", "Lines"), ("area", "Filled areas"), ("bars", "Columns"))
 MASTHEADS = (("blackletter", "Blackletter"), ("fraktur", "Fraktur"), ("fatface", "Fat face"), ("serif", "Classic serif"), ("theme", "Follows the theme"))
@@ -45,6 +47,7 @@ SECTIONS = [
     {"id": "layout", "title": "Layout", "about": "How the front page arranges itself, and how your machines are charted.", "needs": (), "fields": [
         F("LEARN_LAYOUT", "Learn from what I read", "bool", False, "After every 2 hours of reading, the sections you spend the most time in move up. Phone and desktop learn separately, and you can undo each change."),
         F("CHART_STYLE", "Home server charts", "select", "dots", options=CHARTS),
+        F("PHOTO_STYLE", "Photographs", "select", "ink", options=(("ink", "One ink, like a newspaper"), ("colour", "Colour, as newsprint prints it"), ("full", "Full colour, untouched")), hint="However they're printed, a tap on a photograph shows it as it was taken."),
     ]},
     {"id": "invest", "title": "Investments", "about": "What you hold, priced from Yahoo Finance, on the front page and the tape. Easiest to edit on the Investments page. None of it is shared with an AI.", "needs": (), "fields": [
         F("HOLDINGS", "What you hold", "rows", [], "A symbol with no shares is only watched. Use BTC-USD for crypto.", columns=[
@@ -58,9 +61,11 @@ SECTIONS = [
     {"id": "world", "title": "World", "about": "The globe, the conflict desk and the odds. Works from the first minute. Election watch comes with it: it appears when a vote is near and leaves when it's over.", "needs": ("WARROOM_URL",), "fields": [
         F("WARROOM_URL", "WARROOM address", "url", "https://war.wakxi.com/api/v1", "The free public API. Change it only if you run your own WARROOM."),
     ]},
-    {"id": "news", "title": "News", "about": "Nearly 60 outlets are already on the wire, and 24 more count toward who is covering a story. Add your own here.", "needs": (), "fields": [
+    {"id": "news", "title": "News", "about": "More than 150 outlets in English are already on the wire, and 24 more count toward who is covering a story. Nearly 200 more write in 30 other languages. Add your own here.", "needs": (), "fields": [
         F("FOLLOW", "Follow", hint="Names or subjects, separated by commas, or use the Follow button on any search. They get their own place on the front page."),
         F("MUTE", "Mute", hint="Names or subjects, separated by commas. Stories about them leave the paper."),
+        F("LANGUAGES", "Other languages", hint="Read outlets that don't write in English too. Write all, or codes separated by commas: " + ", ".join(f"{code} {name}" for code, name in abroad.LANGUAGES.items()) + ".", placeholder="all"),
+        F("TRANSLATE", "Translate them into English with AI", "bool", False, "Headlines from those outlets are translated a batch at a time by the cheap model, so a report on a story the paper already carries joins that story, and opening one reads it in English. At most 150 batches of 40 headlines and 40 articles a day, which is well under a dollar on a cheap model. Off, they appear as written."),
         F("SIDES_AI", "Compare each side's case with AI", "bool", True, hint="On a story several outlets carry, sets out the case for and against. About one cheap question a story."),
         F("OUTLET_LEANS", "Outlet ratings", "rows", [], "Change where the paper places an outlet, or rate one you added, by its name on the wire. The paper's own ratings are a starting point, and they're yours to overrule.", columns=[
             COL("name", "Outlet", placeholder="Fox News"), COL("lean", "Where it sits", "select", options=["left", "lean left", "center", "lean right", "right"])]),

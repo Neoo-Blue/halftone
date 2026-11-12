@@ -51,13 +51,14 @@ const km = (a, b) => 6371 * Math.acos(Math.min(1, Math.sin(a.la * Math.PI / 180)
 // A sentence or two of what happened, worked out from the track, so every hazard opens with the point.
 function hazardStory(d, t) {
   const seen = t.filter((p) => !p.fc), ahead = t.filter((p) => p.fc);
-  if (seen.length < 2) return d.about || d.text || '';
+  if (seen.length < 2) return '';
   const peak = seen.reduce((a, b) => ((b.v || 0) > (a.v || 0) ? b : a)), end = seen[seen.length - 1];
   const far = seen.slice(1).reduce((sum, p, i) => sum + km(seen[i], p), 0);
   const unit = d.unit || 'km/h';
-  const speed = peak.v ? ` It peaked at ${whole(peak.v)} ${unit} on ${stamp(peak.t)}.` : '';
-  const next = ahead.length ? ` It is forecast to go on for another ${whole(ahead.slice(1).reduce((sum, p, i) => sum + km(ahead[i], p), km(end, ahead[0])))} km.` : '';
-  return `It was first tracked on ${stamp(seen[0].t)} and has covered ${whole(far)} km.${speed} Its last reported position was on ${stamp(end.t)}${end.label ? `, as a ${end.label.toLowerCase()}` : ''}.${next}`;
+  const speed = peak.v ? ` It was at its strongest on ${stamp(peak.t)}, at ${whole(peak.v)} ${unit}.` : '';
+  const next = !d.over && ahead.length ? ` It is forecast to travel another ${whole(Math.round(ahead.slice(1).reduce((sum, p, i) => sum + km(ahead[i], p), km(end, ahead[0]))))} km.` : '';
+  const as = (end.label || '').replace(/\s*[<>]\s*\d+\s*mph/i, '').toLowerCase();  // "Hurricane/Typhoon > 74 mph" is the agency's table heading
+  return `It was first tracked on ${stamp(seen[0].t)} and ${d.over ? 'covered' : 'has covered'} ${whole(Math.round(far))} km.${speed} Its last reported position was on ${stamp(end.t)}${as ? `, as a ${as}` : ''}.${next}`;
 }
 
 const impactList = (d) => (d.impact?.length ? `<h3>The impact</h3>${facts(d.impact)}` : '');
@@ -227,7 +228,7 @@ function spread(outlets) {
   if (!outlets || outlets.length < 2) return '';
   const [from, to] = coverageSpan(outlets), width = (to - from) || 1;
   return `<section class="spread"><h3>How it spread</h3><p class="small">${outlets.length} outlets over ${esc(span(to - from) || 'moments')}.</p>
-    <ol>${outlets.map((o, i) => `<li style="--x:${(((o.ts - from) / width) * 100).toFixed(1)};--i:${i}"><a href="${reading(o.u)}"><i class="${o.side ? `s-${o.side}` : ''}"></i><b>${esc(o.src)}</b><span>${esc(o.t || '')}</span><time>${esc(ago(o.ts))}</time></a></li>`).join('')}</ol></section>`;
+    <ol>${outlets.map((o, i) => `<li style="--x:${(((o.ts - from) / width) * 100).toFixed(1)};--i:${i}"><a href="${reading(o.u)}"><i class="${o.side ? `s-${o.side}` : ''}"></i><b>${esc(o.src)}${o.lang ? `<i class="far"> in ${esc(tongue(o.lang))}</i>` : ''}</b><span>${esc(o.t || '')}</span><time>${esc(ago(o.ts))}</time></a></li>`).join('')}</ol></section>`;
 }
 
 function facts(rows) {
@@ -254,7 +255,17 @@ const nation = (code) => {  // KR is South Korea; a name already spelled out sta
 };
 const bullet = (b) => (typeof b === 'string' ? b : b.text || '').replace(/^(OBSERVED|ASSESSED|UNVERIFIED):\s*/, (_, k) => LABELS[k]).replace(/^\[(high|medium|low)\]\s*/i, '').replace(/\s*\((up|down|flat)[^)]*confidence[^)]*\)/gi, '');  // the analyst's working, not the reader's
 const worked = (n) => `<h3>${esc(n.headline)}</h3>${n.body ? `<p>${cited(n.body)}</p>` : ''}${n.bullets?.length ? `<ul>${n.bullets.map((b) => `<li>${cited(bullet(b))}</li>`).join('')}</ul>` : ''}`;
-const told = (r) => `<h3>${esc(r.head)}</h3><p class="intel-lead">${esc(r.what)}</p><p><b>Why it matters.</b> ${esc(r.why)}</p><p><b>What to watch.</b> ${esc(r.watch)}</p>${r.doubt ? '<p class="intel-doubt">Part of the note this comes from is marked as not confirmed.</p>' : ''}<small>Written by AI from the analyst's note below. It can be wrong.</small>`;
+const told = (r, by = "Written by AI from the analyst's note below. It can be wrong.") => `<h3>${esc(r.head)}</h3><p class="intel-lead">${esc(r.what)}</p><p><b>Why it matters.</b> ${esc(r.why)}</p><p><b>What to watch.</b> ${esc(r.watch)}</p>${r.doubt ? '<p class="intel-doubt">Part of the note this comes from is marked as not confirmed.</p>' : ''}<small>${esc(by)}</small>`;
+// The same telling for a page that has figures and no analyst: it comes with the page if it's been told, and follows it if not.
+const toldBox = (d, by) => (d.reading ? `<section class="intel told-box">${told(d.reading, by)}</section>` : d.telling ? `<section class="intel told-box" data-telling="${esc(d.telling)}" data-by="${esc(by)}"><p class="intel-wait">The editor is reading this.</p></section>` : '');
+const BY_HAZARD = "Written by AI from the agency's figures on this page, with general background on the places. The figures are the agency's. The background can be wrong.";
+const tongue = (code) => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'language' }).of(code);
+  } catch {
+    return code;
+  }
+};
 const evidence = (html) => `<details class="intel-more"><summary>The analyst's note and its evidence</summary>${html}</details>`;
 const notes = (list) => (list || []).map((n) => `<section class="intel"${n.telling ? ` data-telling="${esc(n.telling)}"` : ''}>${n.reading ? `${told(n.reading)}${evidence(worked(n))}` : `<div class="intel-body">${worked(n)}</div>`}${n.telling ? '<p class="intel-wait">The editor is reading this.</p>' : ''}<time>${esc(ago(n.ts))}</time></section>`).join('');
 
@@ -293,6 +304,11 @@ function fillNotes() {
   $$('[data-telling]', sheet()).forEach(async (box) => {
     const r = await fetch(`/api/detail/reading/${box.dataset.telling}`, { credentials: 'same-origin' }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
     $('.intel-wait', box)?.remove();
+    if (box.dataset.by) {  // a page's own telling: there's no note underneath, so with nothing told the box goes
+      if (r?.reading && box.isConnected) box.innerHTML = told(r.reading, box.dataset.by);
+      else box.remove();
+      return;
+    }
     if (!r?.reading || !box.isConnected) return;
     const body = $('.intel-body', box);
     body.outerHTML = `<div class="intel-told">${told(r.reading)}</div>${evidence(body.innerHTML)}`;
@@ -513,9 +529,9 @@ const VIEWS = {
     const key = { cyclone: [['k-solid', 'Track'], ['k-dash', 'Forecast'], ['k-red', 'Strongest winds'], ['k-orange', 'Storm winds'], ['k-faint', 'Possible path']], earthquake: [['k-red', 'Violent shaking'], ['k-orange', 'Strong shaking'], ['k-faint', 'Felt']] }[d.hkind];
     const scene = (moved || d.areas?.length || d.lat != null) ? { track: moved ? t : [], areas: d.areas || [], pin: moved ? null : [d.lat, d.lon], ripple: quake && d.areas?.length ? true : null, unit: d.unit || 'km/h', key, span: quake ? 6 : 4, rippleText: 'The shaking spreading from the epicentre', alt: `Map of ${d.title}` } : null;
     return {
-      head: d.title, deck: d.text, meta: [title(d.hkind), (d.countries?.length ? d.countries.join(', ') : d.country)].filter(Boolean).join(', '), scene,
-      body: `<div class="page-body"><p>${esc(hazardStory(d, t))}</p></div>${impactList(d)}${d.about && d.about !== d.text ? `<div class="page-body"><p>${esc(d.about)}</p></div>` : ''}${advisories(t, d.unit)}`,
-      side: `${facts([['Alert', title(d.alert)], ['From', stamp(d.from)], ['Until', stamp(d.to)], ['Reported by', d.source]])}${d.report ? `<p class="source"><a href="${esc(d.report)}" target="_blank" rel="noopener noreferrer">Full report</a></p>` : ''}${onGlobe(d.lat, d.lon)}${relatedNews(d.related)}`,
+      head: d.title, deck: d.point, meta: [d.over ? 'Over' : 'Still going', d.country].filter(Boolean).join(', '), scene,
+      body: `<div class="hz-cols">${toldBox(d, BY_HAZARD)}<div class="page-body hz-facts"><h3>The record</h3>${[...(d.facts || []), hazardStory(d, t)].filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}</div></div>${impactList(d)}${advisories(t, d.unit)}`,
+      side: `${facts([['Alert', d.alert === 'unknown' ? '' : title(d.alert)], ['From', stamp(d.from)], [d.over ? 'Until' : 'Last report', d.to && d.to !== d.from ? stamp(d.to) : ''], ['Reported by', d.source]])}${d.report ? `<p class="source"><a href="${esc(d.report)}" target="_blank" rel="noopener noreferrer">Full report</a></p>` : ''}${onGlobe(d.lat, d.lon)}${relatedNews(d.related)}`,
     };
   },
 
@@ -623,7 +639,7 @@ const VIEWS = {
     const stories = (d.stories || []).length ? `<h3>In the news</h3><ul class="wire-list">${d.stories.map((n) => `<li><a href="${esc(reading(n.u))}">${esc(n.t)}</a><span>${esc(n.src)}, ${esc(ago(n.ts))}</span></li>`).join('')}</ul>` : '';
     return {
       head: d.label, deck: d.why, meta: `${marketNum(d.last)} ${d.unit || ''}, ${(d.pct || 0) >= 0 ? 'up' : 'down'} ${Math.abs(d.pct || 0).toFixed(1)}%`,
-      body: `<p class="el-verdict" id="mk-said"></p><div class="seg mk-span" role="group" aria-label="How far back">${spans.map(([k, label]) => `<button type="button" data-mk="${k}" aria-pressed="${!k}">${label}</button>`).join('')}</div><div id="mk-chart"></div>
+      body: `${d.moved ? `<p class="mk-moved"><b>Today.</b> ${esc(d.moved)}.</p>` : ''}<p class="el-verdict" id="mk-said"></p><div class="seg mk-span" role="group" aria-label="How far back">${spans.map(([k, label]) => `<button type="button" data-mk="${k}" aria-pressed="${!k}">${label}</button>`).join('')}</div><div id="mk-chart"></div>
         ${answerBox(d, 'Why it\'s moving')}${stories}<p class="el-all"><a href="/topic/${encodeURIComponent(d.label)}">Everything on ${esc(d.label)}</a></p>`,
       side: `${(d.others || []).length ? `<h3>Elsewhere today</h3><ul class="plain mk-others">${d.others.map((x) => `<li><a href="/world/market/${esc(x.key)}">${esc(x.label)}</a><b class="${(x.pct || 0) >= 0 ? 'pos' : 'neg'}">${(x.pct || 0) >= 0 ? '+' : ''}${(x.pct || 0).toFixed(1)}%</b></li>`).join('')}</ul>` : ''}`,
     };
@@ -633,10 +649,12 @@ const VIEWS = {
     const lost = { refused: 'turned the paper away', paid: 'keeps this story for its subscribers', 'no answer': "didn't answer" }[d.why] || 'sent its page without the story in it';
     const none = d.why === 'not a public page' ? 'The paper only opens public web pages.' : `${d.site} ${lost}${d.also?.length ? ', and no other outlet carrying it would share it either' : ''}.`;
     const via = d.via ? `<p class="small read-via">${esc(d.site)} ${esc(lost)}, so this is how <a href="${esc(reading(d.via.u))}">${esc(d.via.src)}</a> reported it.</p>` : d.held ? `<p class="small read-via">That's as much as ${esc(d.site)} shows. It keeps the rest for its subscribers.</p>` : '';
+    const far = d.english ? `<p class="small read-via read-far">Translated from ${esc(d.from)} by AI, which can get things wrong.${d.was ? ` Its headline as written: ${esc(d.was)}` : ''}</p>`
+      : d.telling ? `<p class="small read-via read-far intel-wait">Written in ${esc(d.from)}. The English is on its way.</p>` : '';
     return {
       head: d.title || d.site, deck: d.deck, meta: [d.site, d.author, d.published ? stamp(d.published) : '', d.words ? `${Math.max(1, Math.round(d.words / 230))} min read` : ''].filter(Boolean).join(', '),
       side: `${d.homes?.length ? `<p class="small">Carried in ${esc(d.homes.map(([home, n]) => `${home} ${n}`).join(', '))}.${d.homes.length === 1 && d.homes[0][1] > 2 ? ` So far only ${esc(d.homes[0][0])} outlets.` : ''}</p>` : ''}${spread(d.spread)}${rail('On the same subject', d.related)}${rail('Top stories', d.top)}`,
-      body: d.body ? `${via}<div class="story-tools"><button type="button" class="ghost text" data-save="${esc(d.url)}" data-title="${esc(d.title || d.site)}" data-site="${esc(d.site)}" aria-pressed="${!!d.saved}">${d.saved ? 'Saved' : 'Save'}</button>${d.listen !== 'browser' || 'speechSynthesis' in window ? `<button type="button" class="ghost text" data-listen="${esc(d.listen)}" data-voice="${esc(d.voice || '')}" data-url="${esc(d.url)}" data-read="${esc(d.via?.u || d.url)}" aria-pressed="false">Listen</button>` : ''}</div>${coverageBlock(d)}${storyBody(d, photograph(d.image))}` : `${photograph(d.image)}<p class="empty">${esc(none)}</p>${d.url ? `<p class="source">Original at <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.site)}</a></p>` : ''}`,
+      body: d.body ? `${via}${far}<div class="story-tools"><button type="button" class="ghost text" data-save="${esc(d.url)}" data-title="${esc(d.title || d.site)}" data-site="${esc(d.site)}" aria-pressed="${!!d.saved}">${d.saved ? 'Saved' : 'Save'}</button>${d.listen !== 'browser' || 'speechSynthesis' in window ? `<button type="button" class="ghost text" data-listen="${esc(d.listen)}" data-voice="${esc(d.voice || '')}" data-url="${esc(d.url)}" data-read="${esc(d.via?.u || d.url)}" aria-pressed="false">Listen</button>` : ''}</div>${coverageBlock(d)}${storyBody(d, photograph(d.image))}` : `${photograph(d.image)}<p class="empty">${esc(none)}</p>${d.url ? `<p class="source">Original at <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.site)}</a></p>` : ''}`,
     };
   },
 
@@ -852,6 +870,14 @@ export async function route() {
   if (m.kind === 'read' && body.lean && body.spread?.length >= 3) fillTakes(body.url);
   if (m.kind === 'topic') fillFind(body);
   fillNotes();
+  if (m.kind === 'read' && body.telling) {  // a story from abroad opens as written, and turns to English when the translation lands
+    const here = location.href;
+    fetch(`/api/detail/reading/${body.telling}`, { credentials: 'same-origin' }).then((x) => (x.ok ? x.json() : null)).catch(() => null).then((r) => {
+      if (mine !== turn || location.href !== here) return;
+      if (r?.reading) route();
+      else $('.read-far', sheet())?.replaceWith(Object.assign(document.createElement('p'), { className: 'small read-via', textContent: `Written in ${body.from}. The English isn't ready yet: open the story again in a minute.` }));
+    });
+  }
   if ($('#pg-answer', sheet())) answerInto($('#pg-answer', sheet()), body.q);
   if (m.kind === 'market') fillMarket(body);
   if (m.kind === 'elections') fillElections(body);

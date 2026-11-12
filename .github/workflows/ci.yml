@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install tzdata && python tests/test_paper.py
+      - run: pip install tzdata && python tests/test_paper.py && python tests/test_abroad.py
       - name: Scan the whole history for secrets
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest detect --source /repo --redact --verbose
 

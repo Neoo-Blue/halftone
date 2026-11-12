@@ -169,7 +169,8 @@ function world(p) {
       <p class="prose"><b>What to watch.</b> ${esc(s.what_next)}</p></li>`;
   }).join('');
   const alerts = w.alerts.map((a) => `<li><a href="${a.theater ? `/world/theater/${esc(a.theater)}` : '/#world'}">${esc(a.t)}</a><time>${esc(ago(a.ts))}</time></li>`).join('');
-  const haz = w.hazards ? `${whole(w.hazards.red)} red and ${whole(w.hazards.orange)} orange disaster alerts are open.` : '';
+  const hazN = (n, word) => (n ? `${whole(n)} ${word}` : ''), hazAll = w.hazards ? [hazN(w.hazards.red, 'red'), hazN(w.hazards.orange, 'orange')].filter(Boolean) : [];
+  const haz = hazAll.length ? `${hazAll.join(' and ')} disaster ${(w.hazards.red || 0) + (w.hazards.orange || 0) === 1 ? 'alert is' : 'alerts are'} open.` : '';
   const sp = w.space ? ` Space weather: Kp ${esc(w.space.kp)}, ${w.space.g === 'none' ? 'no geomagnetic storm' : esc(w.space.g)}.` : '';
   const as = w.assets ? `Tracking ${whole(w.assets.vessels)} ships, ${whole(w.assets.aircraft)} aircraft and ${whole(w.assets.satellites)} satellites.` : '';
   $('#worldbody').innerHTML = `
@@ -624,6 +625,10 @@ function render() {
   const p = paper;
   showDock(p);
   look.style = p.layout.chart;
+  document.documentElement.dataset.photos = p.layout.photos || 'ink';
+  try {
+    localStorage.setItem('paper-photos', p.layout.photos || 'ink');  // so the next visit prints them right from the first paint
+  } catch { /* private window */ }
   const want = p.layout.order[screenForm()];
   if (!arranging && String(want) !== String(order)) place(want, drawn);
   for (const [id, key] of DESKS) {

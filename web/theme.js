@@ -3,6 +3,7 @@
   const root = document.documentElement, BG = { morning: '#f6d3bd', night: '#0b0b0d', cobalt: '#1a2ae0', glass: '#e8ecf6' };
   let pick = null, text = null;
   try {
+    root.dataset.photos = localStorage.getItem('paper-photos') || 'ink';
     pick = localStorage.getItem('paper-theme');
     text = localStorage.getItem('paper-text');
   } catch { /* private window */ }
