@@ -131,4 +131,8 @@ for wrong in ("At least five people have died.", "About 40 regions are affected.
 # a hazard's news is about the hazard, not about its country
 s.live = lambda name: {"data": {"stories": [{"t": "China approves new chip exports", "u": "a", "src": "X", "ts": 1}, {"t": "Rescuers reach villages after China earthquake", "u": "b", "src": "Y", "ts": 2}, {"t": "Cyclone Murasu floods Chennai streets", "u": "c", "src": "Z", "ts": 3}]}}
 assert [r["u"] for r in s.related_news("earthquake", ["China"])] == ["b"] and [r["u"] for r in s.related_news("cyclone", ["India"], "Murasu")] == ["c"]
+
+# the front page's opening is the story's prose, not the furniture round it
+_page = "<p>Published : Nov. 12, 2026 - 23:20:27 Updated : Nov. 12, 2026 - 23:36:17</p><p>Add The Herald on Google</p><p>Tech Reporter</p><p>The chipmaker named its finance chief as interim head on Thursday, hours after its founder resigned.</p>"
+assert s.opening(_page, "") == "<p>The chipmaker named its finance chief as interim head on Thursday, hours after its founder resigned.</p>"
 print("abroad ok")

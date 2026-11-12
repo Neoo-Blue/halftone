@@ -689,7 +689,8 @@ def opening(body, deck):
     """The article's first paragraphs, minus any that only repeat the summary printed above them."""
     start = re.sub(r"\W+", "", deck.lower())[:50]
     paras = re.findall(r"<p>.*?</p>", body or "", re.S)
-    return "".join([p for p in paras if not start or re.sub(r"\W+", "", plain(p, 200).lower())[:50] != start][:3])
+    prose = lambda text: text.rstrip()[-1:] in ".!?\"'”’)…"  # a dateline, a byline or "Add us on Google" is on the page, and isn't the story
+    return "".join([p for p in paras if prose(plain(p, 2000)) and (not start or re.sub(r"\W+", "", plain(p, 200).lower())[:50] != start)][:3])
 
 
 ENRICH_TRIES = 4

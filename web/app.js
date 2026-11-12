@@ -619,6 +619,9 @@ function sinceLast(p) {
   el.innerHTML = `Since you were here ${esc(ago(lastVisit))}: ${esc(new Intl.ListFormat('en').format(parts))}.${p.on.ai ? ` <button type="button" class="ghost text" data-catchup="${esc(span(Math.round(away)))}">Catch me up</button>` : ''}`;
 }
 
+// A picture its publisher won't hand over leaves its place on the page, not a broken-image mark.
+document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
+
 // ---------------------------------------------------------------- loading
 
 function render() {
