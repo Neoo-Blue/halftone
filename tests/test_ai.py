@@ -7,13 +7,21 @@ answers = []
 
 
 refused = set()
+standby_says = [{"type": "message", "stop_reason": "end_turn", "content": [{"type": "text", "text": "from the standby"}]}]
 
 
 class FakeProvider(_hs.BaseHTTPRequestHandler):
     """Speaks the OpenAI-compatible chat API, as OpenRouter, Ollama and the rest do."""
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        said.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
+        said.append({"path": self.path, "auth": self.headers.get("Authorization"), "key": self.headers.get("x-api-key"), "body": body})
+        if self.path.endswith("/v1/messages"):  # the standby speaks Anthropic's Messages API
+            out = b" \n " + json.dumps(standby_says[0]).encode()  # a slow standby holds the line open with spaces before its answer
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+            return
         if refused & set(body):
             self.send_response(400)
             self.send_header("Content-Length", "0")
@@ -279,6 +287,45 @@ settings.update({"AI_URL": "", "AI_MODEL": ""})
 auth.MODE = "none"
 assert call("GET", "/healthz", headers={"Host": "10.1.2.3:8095"})[0].status == 200 and call("GET", "/api/paper", headers={"Host": "10.1.2.3:8095"})[0].status == 403
 auth.MODE = "password"
+# Anthropic not answering: the same question goes to the standby, with the standby's own key and never Anthropic's
+import sys as _sys, types as _types, urllib.error
+_real, _sdk, _fails = _sys.modules.get("anthropic"), _types.ModuleType("anthropic"), []
+_sdk.APIError = type("APIError", (Exception,), {})
+_sdk.APIStatusError = type("APIStatusError", (_sdk.APIError,), {"__init__": lambda self, code, msg="": (Exception.__init__(self, msg), setattr(self, "status_code", code))[0]})
+def _raise(**body):
+    raise _fails[0]
+_sdk.Anthropic = lambda **k: _types.SimpleNamespace(messages=_types.SimpleNamespace(create=_raise))
+_sys.modules["anthropic"] = _sdk
+settings.update({"AI_PROVIDER": "anthropic", "AI_URL": "", "AI_MODEL": "", "AI_KEY": "the-anthropic-key"})
+SPENT = _sdk.APIStatusError(400, "Your credit balance is too low to access the Anthropic API.")
+def _refusal(error):
+    _fails[:] = [error]
+    said.clear()
+    try:
+        return ai.ask("sys", "question", schema={"type": "object"})
+    except urllib.error.HTTPError as e:
+        return e.code
+    except OSError as e:
+        return str(e)
+assert _refusal(SPENT) == 400 and not said, "no standby set: Anthropic's own refusal is the answer"
+STANDBY = FAKE[:-3] + "/s"
+settings.update({"AI_STANDBY_URL": STANDBY, "AI_STANDBY_KEY": "the-standby-key"})
+for error in (SPENT, _sdk.APIStatusError(401), _sdk.APIStatusError(529), _sdk.APIStatusError(503), _sdk.APIError("connection")):
+    assert _refusal(error) == "from the standby", error
+    sent = said[-1]
+    assert sent["path"] == "/s/v1/messages" and sent["auth"] == "Bearer the-standby-key" and sent["key"] is None, "the standby gets its own key, never Anthropic's"
+    assert sent["body"]["system"] == "sys" and sent["body"]["messages"] == [{"role": "user", "content": "question"}] and sent["body"]["output_config"]["format"]["type"] == "json_schema"
+assert _refusal(_sdk.APIStatusError(400, "max_tokens: too many")) == 400 and not said, "a question Anthropic turned down is not the standby's business"
+assert _refusal(_sdk.APIStatusError(429)) == 429 and not said
+standby_says[0] = {"type": "error", "error": {"type": "api_error", "message": "x"}}
+assert _refusal(_sdk.APIStatusError(529)) == 529 and _refusal(_sdk.APIError("connection")) == "no answer", "a standby with no answer leaves Anthropic's own failure standing"
+assert settings.update({"AI_STANDBY_URL": "http://attacker.example"}) == ["AI_STANDBY_KEY"] and ai.key() == "the-anthropic-key", "a new standby address needs its key typed again, and costs the provider's key nothing"
+settings.update({"AI_STANDBY_URL": ""})
+if _real:
+    _sys.modules["anthropic"] = _real
+else:
+    del _sys.modules["anthropic"]
+
 settings.update({"AI_PROVIDER": "anthropic", "AI_URL": "", "AI_MODEL": "", "AI_KEY": None})
 server.shutdown()
 fake.shutdown()

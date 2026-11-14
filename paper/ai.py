@@ -74,18 +74,47 @@ def on_use(model, tokens_in, tokens_out, cache_read=0, cache_write=0, searches=0
     """Every call that came back, as its provider reported it. The server replaces this to keep the count."""
 
 
+STANDBY_WHEN = (401, 403, 500, 502, 503, 504, 529)  # the key was turned away, or Anthropic is down
+
+
+def _standby(body):
+    """The same Messages request to the standby, for when Anthropic isn't answering. Raises OSError when there is none or it has no answer."""
+    url = C("AI_STANDBY_URL")  # the address before the key, so a save between the two can't pair a saved key with a new host
+    if not url:
+        raise OSError("no standby")
+    headers = {"Content-Type": "application/json", "anthropic-version": "2023-06-01", "User-Agent": "MorningPaper/1.0"}
+    token = C("AI_STANDBY_KEY")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    with OPENER.open(urllib.request.Request(f"{url.rstrip('/')}/v1/messages", json.dumps(body).encode(), headers), timeout=180) as r:
+        answer = json.loads(read_all(r, 4_000_000, 180))
+    text = next((b.get("text") for b in answer.get("content") or [] if b.get("type") == "text"), None) if isinstance(answer, dict) else None
+    if not text or answer.get("stop_reason") != "end_turn":
+        raise OSError("the standby had no answer")
+    return text
+
+
 def _anthropic(system, text, max_tokens, cheap, schema):
     import anthropic  # only AI work needs it, and it costs tens of megabytes
     config = {"effort": "low"} if cheap else {}
     if schema:
         config["format"] = {"type": "json_schema", "schema": schema}
+    body = {"model": CHEAP_CLAUDE if cheap else model(), "max_tokens": max_tokens + THINKING_ROOM, "system": system, "messages": [{"role": "user", "content": text}],
+            **({"output_config": config} if config else {})}
     try:
-        reply = anthropic.Anthropic(api_key=key(), timeout=60.0).messages.create(model=CHEAP_CLAUDE if cheap else model(), max_tokens=max_tokens + THINKING_ROOM, system=system, messages=[{"role": "user", "content": text}],
-                                                                                 **({"output_config": config} if config else {}))
-    except anthropic.APIStatusError as e:
-        raise urllib.error.HTTPError("https://api.anthropic.com", e.status_code, "refused", {}, None) from None
-    except anthropic.APIError:
-        raise OSError("no answer") from None
+        reply = anthropic.Anthropic(api_key=key(), timeout=60.0).messages.create(**body)
+    except anthropic.APIError as e:
+        # Anthropic is down, or it turned the key away (out of credit, expired): the standby gets the same question, and
+        # when it has no answer either, Anthropic's own failure is the one reported.
+        status = getattr(e, "status_code", None)
+        if status is None or status in STANDBY_WHEN or (status == 400 and "credit balance" in str(e).lower()):
+            try:
+                return _standby(body)
+            except (OSError, ValueError):
+                pass
+        if status is None:
+            raise OSError("no answer") from None
+        raise urllib.error.HTTPError("https://api.anthropic.com", status, "refused", {}, None) from None
     used = reply.usage
     on_use(reply.model, used.input_tokens, used.output_tokens, used.cache_read_input_tokens or 0, used.cache_creation_input_tokens or 0)  # a cut-off answer was still paid for
     if reply.stop_reason != "end_turn":

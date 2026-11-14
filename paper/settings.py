@@ -176,6 +176,10 @@ SECTIONS = [
         F("AI_MODEL", "Model", placeholder="claude-opus-5-5", hint="Its exact name at your provider. For Anthropic, blank means claude-opus-5-5."),
         F("AI_URL", "Address", "url", hint="Only if yours differs from the provider's. In Docker, a model on the host is at http://host.docker.internal:11434/v1."),
     ]},
+    {"id": "standby", "title": "AI standby", "about": "A second place to ask when Anthropic isn't answering: it is down, or it turns your key away because the credit ran out or the key expired. Any server that speaks Anthropic's Messages API. Searching the web stays with Anthropic.", "needs": ("AI_STANDBY_URL",), "fields": [
+        F("AI_STANDBY_URL", "Address", "url", hint="Without /v1/messages on the end."),
+        F("AI_STANDBY_KEY", "Key", "secret", hint="Sent as a bearer token. Leave it blank if yours needs none."),
+    ]},
     {"id": "access", "title": "AI access", "about": "Let Claude, ChatGPT, Cursor or any agent read this paper, over MCP or plain HTTP. News, world, weather and sports are shared. The rest stays private until you tick it. Headlines are strangers' words too, so don't give a token to an agent that acts without asking you.", "needs": (), "fields": [
         F("AI_SHARE_MONEY", "Share money", "bool", False),
         F("AI_SHARE_MEDIA", "Share media", "bool", False),
