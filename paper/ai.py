@@ -107,7 +107,7 @@ def _anthropic(system, text, max_tokens, cheap, schema):
         # Anthropic is down, or it turned the key away (out of credit, expired): the standby gets the same question, and
         # when it has no answer either, Anthropic's own failure is the one reported.
         status = getattr(e, "status_code", None)
-        if status is None or status in STANDBY_WHEN or (status == 400 and "credit balance" in str(e).lower()):
+        if status is None or status in STANDBY_WHEN or (status == 400 and any(w in str(e).lower() for w in ("credit balance", "usage limits"))):
             try:
                 return _standby(body)
             except (OSError, ValueError):

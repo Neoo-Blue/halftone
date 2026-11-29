@@ -310,7 +310,7 @@ def _refusal(error):
 assert _refusal(SPENT) == 400 and not said, "no standby set: Anthropic's own refusal is the answer"
 STANDBY = FAKE[:-3] + "/s"
 settings.update({"AI_STANDBY_URL": STANDBY, "AI_STANDBY_KEY": "the-standby-key"})
-for error in (SPENT, _sdk.APIStatusError(401), _sdk.APIStatusError(529), _sdk.APIStatusError(503), _sdk.APIError("connection")):
+for error in (SPENT, _sdk.APIStatusError(400, "You have reached your specified API usage limits."), _sdk.APIStatusError(401), _sdk.APIStatusError(529), _sdk.APIStatusError(503), _sdk.APIError("connection")):
     assert _refusal(error) == "from the standby", error
     sent = said[-1]
     assert sent["path"] == "/s/v1/messages" and sent["auth"] == "Bearer the-standby-key" and sent["key"] is None, "the standby gets its own key, never Anthropic's"
